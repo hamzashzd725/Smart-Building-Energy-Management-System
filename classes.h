@@ -44,24 +44,19 @@ class ElectricalDevice {
         bool status;
     public:
         // Power Calculation, Power Consumption, Updating Device Behaviour, Display
-        ElectricalDevice () {
+        ElectricalDevice (int id = 0, int rID = 0, t tim, int prio,double cost ,double e, Power p, bool sta, string s, string name ) : deviceID(id), RoomID(rID), status(sta), priority(prio), Energy(e), Cost(cost) {
+            time  = tim;
+            deviceName = name;
+            devicePower = p;
+            Scenario = s;
             
         }
-        virtual double powerCalc () {
-
-        }
-
-        virtual double powerConsumtion () {
-
-        }
-        virtual void updateDeviceBehaviour() {
-
-        }
-        virtual void display () {
-
-        }
+        virtual double powerCalc () = 0;
+        virtual double powerConsumtion () = 0;
+        virtual void updateDeviceBehaviour() = 0;
+        virtual void display () = 0;
         virtual void deviceOnOff () {
-
+            status = !status;
         }
         virtual ~ElectricalDevice () {
             cout<<"DELETING DEVICE WITH ID: "<<deviceID<<endl;
@@ -178,6 +173,9 @@ class Heater : public ElectricalDevice {
         }
         double powerConsumtion() {
             
+        }
+        void display() {
+
         } 
 };
 
@@ -186,6 +184,10 @@ class Room {
     private:
         // room ID, Electrical device, comfort range, acceptable temp, power consumption
         int roomID, numDevices;
+        AirConditioner ac;
+        Heater heater;
+        Fan fan;
+        Light light;
         ElectricalDevice *device;
         double acceptableTemperature;
         tempRange range;
@@ -204,13 +206,16 @@ class Room {
         void setRoomTemp() {
 
         }
+        ~Room() {
+            delete [] device;
+        }
 };
 
 class Building {
     //
     private:
         // Room, Total power consumtion, total number of rooms, under comfort range
-        Room *room;
+        Room *rooms;
         Power buildingPower;
         int numRooms, comfortRooms;
     public:
