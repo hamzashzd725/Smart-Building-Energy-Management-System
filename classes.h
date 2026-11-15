@@ -6,6 +6,11 @@
 
 using namespace std;
 
+struct tempRange {
+    double lower;
+    double upper;
+};
+
 struct t {
     int hours;
     int minutes;
@@ -28,11 +33,11 @@ class ElectricalDevice {
     // 
     private:
         // ID , Room ID, Scenario, time stamp, 
-        int deviceID, RoomID;
         string Scenario;
         t time;
     protected:
         // Name, Power Rating, Status, Energy, Cost
+        int deviceID, RoomID, priority;
         string deviceName;
         double Energy, Cost;
         Power devicePower;
@@ -42,26 +47,31 @@ class ElectricalDevice {
         ElectricalDevice () {
             
         }
-        double powerCalc () {
+        virtual double powerCalc () {
 
         }
 
-        double powerConsumtion () {
+        virtual double powerConsumtion () {
 
         }
-        void updateDeviceBehaviour() {
+        virtual void updateDeviceBehaviour() {
 
         }
-        void display () {
+        virtual void display () {
 
         }
+        virtual void deviceOnOff () {
+
+        }
+        virtual ~ElectricalDevice () {
+            cout<<"DELETING DEVICE WITH ID: "<<deviceID<<endl;
+        } 
 };
 
 class AirConditioner : public ElectricalDevice {
     //
     private:
         // Temp, Mode, Co2 Index, ID
-        int deviceID;
         double Temperature, co2Index;
         string mode;
     public:
@@ -76,6 +86,15 @@ class AirConditioner : public ElectricalDevice {
 
         }
         void calculateCarbonEmission() {
+
+        }
+        double powerCalc() {
+
+        }
+        void updateDeviceBehaviour() {
+
+        }
+        double powerConsumtion() {
 
         }
 };
@@ -93,6 +112,18 @@ class Light : public ElectricalDevice {
         }
         void setMode() {
 
+        }
+        void display() {
+
+        }
+        double powerCalc() {
+
+        }
+        void updateDeviceBehaviour() {
+
+        }
+        double powerConsumtion() {
+            
         }
 };
 
@@ -112,6 +143,15 @@ class Fan : public ElectricalDevice {
         void changeMode() {
             
         }
+        double powerCalc() {
+
+        }
+        void updateDeviceBehaviour() {
+
+        }
+        double powerConsumtion() {
+            
+        }
         void display() {
 
         }
@@ -129,6 +169,15 @@ class Heater : public ElectricalDevice {
         }
         void setTime() {
 
+        }
+        double powerCalc() {
+
+        }
+        void updateDeviceBehaviour() {
+
+        }
+        double powerConsumtion() {
+            
         } 
 };
 
@@ -138,7 +187,8 @@ class Room {
         // room ID, Electrical device, comfort range, acceptable temp, power consumption
         int roomID, numDevices;
         ElectricalDevice *device;
-        double comfortRange, acceptableTemperature;
+        double acceptableTemperature;
+        tempRange range;
         Power roomPower;
     public:
         // display, set Range, Set temperature, Calc power consumtion
@@ -162,7 +212,7 @@ class Building {
         // Room, Total power consumtion, total number of rooms, under comfort range
         Room *room;
         Power buildingPower;
-        int numRooms;
+        int numRooms, comfortRooms;
     public:
     // calc power consumption
     void calculateTotalPowerConsumtion() {
