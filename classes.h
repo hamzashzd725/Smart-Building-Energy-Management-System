@@ -126,33 +126,100 @@ class ElectricalDevice {
 };
 
 class AirConditioner : public ElectricalDevice {
-    //
     private:
-        // Temp, Mode, Co2 Index, ID
         double Temperature, co2Index;
         string mode;
+        double sleepTime;
+
+         int acPriority = 2;
+         int minTemp = 16;
+         int maxTemp = 30;
+         int tempFloor = 18;  
+
+        double checkTemperature (double t) const {
+            if (t < minTemp || t > maxTemp)
+                throw invalid_argument("AC: temperature must be between 16 and 30");
+            return t;
+        }
+
+        string checkMode (const string& m) const {
+            if (m != "cool" && m != "fan" && m != "auto")
+                throw invalid_argument("AC: mode must be cool, fan or auto");
+            return m;
+        }
+
     public:
-        // Sleep, Temperature Set, Display, Carbon emission calculation
-        void setSleepTime() {
-
+        AirConditioner (int id, int rID, string name, double watts, bool isOn, double temp, string m, double co2): ElectricalDevice(id, rID, acPriority, name, watts, isOn),
+              Temperature(checkTemperature(temp)), co2Index(co2),
+              mode(checkMode(m)), sleepTime(0.0) {
+            if (co2 < 0.0)
+                throw invalid_argument("AC: CO2 index cannot be negative");
         }
-        void setTemperature() {
 
+        void setTemperature (double t) {
+            setSetting(t);
         }
-        void display() {
 
+        void setMode (const string& m) {
+            mode = checkMode(m);
         }
-        void calculateCarbonEmission() {
 
+        void setSleepTime (double hours) {
+            if (hours < 0.0)
+                throw invalid_argument("AC: sleep time cannot be negative");
+            sleepTime = hours;
         }
-        double powerCalc() const override {
 
+        double getTemperature () const {
+            return Temperature;
         }
-        void updateDeviceBehaviour() {
 
+        // kg of CO2 = energy in kWh * co2Index
+        double calculateCarbonEmission (double hours) {
+            return powerConsumtion(hours) * co2Index;
         }
-        double powerConsumtion() {
 
+        // Pure virtuals
+        double powerCalc () const override {
+            if (!getStatus())
+                return 0.0;
+            // 100% of rating at minTemp, 50% of rating at maxTemp
+            double factor = (maxTemp - Temperature) / (maxTemp - minTemp);
+            return getRating() * (0.5 + 0.5 * factor);
+        }
+
+        void updateDeviceBehaviour () override {
+            if (getStatus() && Temperature < tempFloor)
+                setSetting(tempFloor);
+        }
+
+        void display () const override {
+            cout<<"------------- AC -------------"<<endl;
+            cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
+            cout<<"Name: "<<getdeviceName()<<endl;
+            cout<<"Status: "<<(getStatus() ? "ON" : "OFF")<<endl;
+            cout<<"Rating: "<<getRating()<<" W"<<endl;
+            cout<<"Mode: "<<mode<<endl;
+            cout<<"Temperature: "<<Temperature<<" C"<<endl;
+            cout<<"Sleep time: "<<sleepTime<<" hours"<<endl;
+            cout<<"Current draw: "<<powerCalc()<<" W"<<endl;
+            cout<<"------------------------------"<<endl;
+        }
+
+        string getType () const override {
+            return "AC";
+        }
+
+        string getSettingName () const override {
+            return "temperatureCelsius";
+        }
+
+        double getSettingValue () const override {
+            return Temperature;
+        }
+
+        void setSetting (double value) override {
+            Temperature = checkTemperature(value);
         }
 };
 
@@ -233,7 +300,7 @@ class Fan : public ElectricalDevice {
     public:
         Fan (int id, int rID, string name, double watts, bool isOn, double level) : ElectricalDevice(id, rID, fanPriority, name, watts, isOn),
               speed(checkSpeed(level)) {
-        }
+            }
         void controlSpeed (int s) {
             setSetting(s);
         }
@@ -278,30 +345,56 @@ class Fan : public ElectricalDevice {
 };
 
 class Heater : public ElectricalDevice {
-    //
     private:
-        // temp, ID
         double temperature;
+        double timer;
+         int heaterPriority = 2;
+         int minTemp = 15;
+         int maxTemp = 35;
+         int tempCap = 30;
+
+        double checkTemperature(double t)  {
+            if (t < minTemp || t > maxTemp)
+                throw invalid_argument("Heater: temperature must be between 15 and 35");
+            return t;
+        }
     public:
-        // temp control, timer,
-        double setTemperature() {
+        Heater(int id, int rID, string name, double watts, bool isOn, double temp): ElectricalDevice(id, rID, heaterPriority, name, watts, isOn),
+              temperature(checkTemperature(temp)), timer(0.0) {}
 
+        void setTemperature(double t)
+         { 
+            setSetting(t); 
         }
-        void setTime() {
+        void setTime(double hours) {
+            if (hours < 0) throw invalid_argument("Heater: timer cannot be negative");
+            timer = hours;
+        }
 
+        double powerCalc() override {
+            if (!getStatus())
+             return 0.0;
+            return getRating() * (temperature / maxTemp);
         }
-        double powerCalc() {
-
+        void updateDeviceBehaviour() override {
+            if (getStatus() && temperature > tempCap) 
+            setSetting(tempCap);
         }
-        void updateDeviceBehaviour() {
-
-        }
-        double powerConsumtion() {
-            
-        }
-        void display() {
-
-        } 
+        void display()  override { 
+             cout<<"------------ HEATER ------------"<<endl;
+            cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
+            cout<<"Name: "<<getdeviceName()<<endl;
+            cout<<"Status: "<<(getStatus() ? "ON" : "OFF")<<endl;
+            cout<<"Rating: "<<getRating()<<" W"<<endl;
+            cout<<"Temperature: "<<temperature<<"C"<<endl;
+            cout<<"Current draw: "<<powerCalc()<<" W"<<endl;
+            cout<<"-----------------------------"<<endl; }
+        string getType() override { return "HEATER"; }
+        string getSettingName()  override { return "temperatureCelsius"; }
+        double getSettingValue()  override { return temperature; }
+        void setSetting(double value) override {
+             temperature = checkTemperature(value); 
+            }
 };
 
 class Room {
