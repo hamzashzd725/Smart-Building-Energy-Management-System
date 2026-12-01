@@ -12,12 +12,6 @@ struct tempRange {
     double upper;
 };
 
-struct lightType {
-    bool white;
-    bool yellow;
-    bool blue;
-};
-
 struct Power {
     double power;
     double consumtion;
@@ -33,13 +27,14 @@ class ElectricalDevice {
         static double tarrif;
         static int deviceCount;
     protected:
-        ElectricalDevice (ElectricalDevice& obj) {
+        ElectricalDevice (const ElectricalDevice& obj) {
             deviceID = obj.deviceID;
             deviceName = obj.deviceName;
             deviceStatus = obj.deviceStatus;
             roomID = obj.roomID;
             devicePower = obj.devicePower;
             priority = obj.priority;
+            deviceCount++;
         }
     public:
         ElectricalDevice (int id, int rID, int p, const string& name, double watts, bool isOn): deviceID(id), roomID(rID), priority(p), deviceName(name), deviceStatus(isOn) {
@@ -53,8 +48,6 @@ class ElectricalDevice {
                 throw invalid_argument("Power rating cannot be negative");
             if (name.empty())
                 throw invalid_argument("Device name cannot be empty");
-            if (name.find(' ') != string::npos)
-                throw invalid_argument("Device name cannot contain spaces");
             devicePower.power = 0.0;
             devicePower.consumtion = 0.0;
             devicePower.rating = watts;
@@ -107,17 +100,18 @@ class ElectricalDevice {
             }
             devicePower.rating = val; 
         }
-        void setTarrif(double v) {
+        static void setTarrif(double v) {
             if (v < 0) {
                 throw invalid_argument("Tarrif cannot be below 0");
             }
             tarrif = v;
         }
-        double getTarrif() const {
+        static double getTarrif() {
             return tarrif;
         }
         virtual ~ElectricalDevice () {
             cout<<"DELETING DEVICE WITH ID: "<<deviceID<<endl;
+            deviceCount--;
         }
         friend ostream& operator<<(ostream&out, ElectricalDevice& obj) {
             out<<"==========DEVICE INFO=========="<<endl;
@@ -151,7 +145,7 @@ class AirConditioner : public ElectricalDevice {
         void calculateCarbonEmission() {
 
         }
-        double powerCalc() {
+        double powerCalc() const override {
 
         }
         void updateDeviceBehaviour() {
@@ -163,60 +157,123 @@ class AirConditioner : public ElectricalDevice {
 };
 
 class Light : public ElectricalDevice {
-    //
     private:
-        // WHite, Yellow, Blue, Type, ID, brightness
-        lightType light;
-        float brightness;
+        double brightness;
+        int lightPriority = 1; 
+        int brightnessCap = 50;
+
     public:
-        // display, sleep
-        void setBrightness() {
-
+        Light (int id, int rID, string name, double watts, bool isOn, double bright) : ElectricalDevice(id, rID, lightPriority, name, watts, isOn), brightness(bright) {
+            if (bright < 0.0 || bright > 100.0)
+                throw invalid_argument("Light: brightness must be between 0 and 100");
         }
-        void setMode() {
 
+        void setBrightness (double b) {
+            setSetting(b);
         }
-        void display() {
+        double getBrightness () const {
+            return brightness;
+        }
 
+        // Pure virtuals
+        double powerCalc () const {
+            if (!getStatus())
+                return 0.0;
+            return getRating() * (brightness / 100.0);
         }
-        double powerCalc() {
 
+        void updateDeviceBehaviour () {
+            if (getStatus() && brightness > brightnessCap)
+                setSetting(brightnessCap);
         }
-        void updateDeviceBehaviour() {
 
+        void display () const {
+            cout<<"----------- LIGHT -----------"<<endl;
+            cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
+            cout<<"Name: "<<getdeviceName()<<endl;
+            cout<<"Status: "<<(getStatus() ? "ON" : "OFF")<<endl;
+            cout<<"Rating: "<<getRating()<<" W"<<endl;
+            cout<<"Brightness: "<<brightness<<" %"<<endl;
+            cout<<"Current draw: "<<powerCalc()<<" W"<<endl;
+            cout<<"-----------------------------"<<endl;
         }
-        double powerConsumtion() {
-            
+        string getType () const {
+            return "LIGHT";
+        }
+        string getSettingName () const {
+            return "brightnessPercent";
+        }
+        double getSettingValue () const {
+            return brightness;
+        }
+
+        // The ONE place brightness is validated and changed after construction.
+        void setSetting (double value) {
+            if (value < 0.0 || value > 100.0)
+                throw invalid_argument("Light: brightness must be between 0 and 100");
+            brightness = value;
         }
 };
 
 class Fan : public ElectricalDevice {
     private:
-        // Motor Type, Mode, Speed, ID
-        string motorType;
-        int speed;
+        int speed;                             
 
-    protected:
-    //
+        int fanPriority = 1;
+        int minSpeed = 1;
+        int maxSpeed = 3;
+        int speedCap = 1;
+
+        int checkSpeed (double value) {
+            if (value < minSpeed || value > maxSpeed)
+                throw invalid_argument("Fan: speed level must be a whole number from 1 to 3");
+            return value;
+        }
+
     public:
-        // Control speed, change mode, display
-        void controlSpeed() {
+        Fan (int id, int rID, string name, double watts, bool isOn, double level) : ElectricalDevice(id, rID, fanPriority, name, watts, isOn),
+              speed(checkSpeed(level)) {
+        }
+        void controlSpeed (int s) {
+            setSetting(s);
+        }
+        int getSpeed () const {
+            return speed;
+        }
+        double powerCalc () const {
+            if (!getStatus())
+                return 0.0;
+            return (getRating() * speed) / maxSpeed;
+        }
 
+        void updateDeviceBehaviour () {
+            if (getStatus() && speed > speedCap)
+                setSetting(speedCap);
         }
-        void changeMode() {
-            
-        }
-        double powerCalc() {
 
+        void display () const {
+            cout<<"------------ FAN ------------"<<endl;
+            cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
+            cout<<"Name: "<<getdeviceName()<<endl;
+            cout<<"Status: "<<(getStatus() ? "ON" : "OFF")<<endl;
+            cout<<"Rating: "<<getRating()<<" W"<<endl;
+            cout<<"Speed level: "<<speed<<endl;
+            cout<<"Current draw: "<<powerCalc()<<" W"<<endl;
+            cout<<"-----------------------------"<<endl;
         }
-        void updateDeviceBehaviour() {
 
+        string getType () const {
+            return "FAN";
         }
-        double powerConsumtion() {
-            
+        string getSettingName () const {
+            return "speedLevel";
         }
-        void display() {
+        double getSettingValue () const {
+            return speed;
+        }
 
+        void setSetting (double value) {
+            speed = checkSpeed(value);
         }
 };
 

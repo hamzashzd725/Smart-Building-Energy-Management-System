@@ -9,4 +9,5 @@ int ElectricalDevice::deviceCount = 0;
 
 int main() {
     // Menu: On and off, time set, Results, 
+    
 }
