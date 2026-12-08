@@ -3,9 +3,9 @@
 #include <iostream>
 #include <string>
 #include <fstream>
+#include <iomanip>
 #include <stdexcept>
 #include <ostream>
-#include <iomanip>
 using namespace std;
 
 struct tempRange {
@@ -126,35 +126,63 @@ class ElectricalDevice {
 
 };
 
+// ---------------------------------------------------------------------------
+// The four derived device classes, with your design kept (members, formulas,
+// priorities, optimizer rules). Paste below ElectricalDevice in classes.h and
+// delete your current AirConditioner, Light, Fan and Heater.
+//
+// What was fixed, and why it matters:
+//  1. Priorities and limits are now "static const int". They exist before any
+//     object is built, so they can safely be passed to the base constructor and
+//     used by the check functions inside the constructor's initializer list.
+//     (As non-static members they were read before being initialized.)
+//  2. The check functions are static, for the same reason.
+//  3. Every overriding function is const where the base is const, and is
+//     marked "override", so a mismatch is a compile error and not a silent bug.
+//  4. AC setting name is "targetTemperatureC", exactly as in devices.txt.
+//  5. AirConditioner has a second constructor with only the fields the file
+//     provides (function overloading).
+//  6. Fan speed must be a whole number (2.5 is rejected, not truncated).
+// ---------------------------------------------------------------------------
+
 class AirConditioner : public ElectricalDevice {
     private:
         double Temperature, co2Index;
         string mode;
         double sleepTime;
 
-         int acPriority = 2;
-         int minTemp = 16;
-         int maxTemp = 30;
-         int tempFloor = 18;
+        static const int acPriority = 2;         // larger number = lower priority
+        static const int minTemp = 16;
+        static const int maxTemp = 30;
+        static const int tempFloor = 18;         // optimizer never leaves AC below this
 
-        double checkTemperature (double t) const {
+        static double checkTemperature (double t) {
             if (t < minTemp || t > maxTemp)
                 throw invalid_argument("AC: temperature must be between 16 and 30");
             return t;
         }
 
-        string checkMode (const string& m) const {
+        static string checkMode (const string& m) {
             if (m != "cool" && m != "fan" && m != "auto")
                 throw invalid_argument("AC: mode must be cool, fan or auto");
             return m;
         }
 
     public:
-        AirConditioner (int id, int rID, string name, double watts, bool isOn, double temp, string m, double co2): ElectricalDevice(id, rID, acPriority, name, watts, isOn),
+        AirConditioner (int id, int rID, const string& name, double watts, bool isOn,
+                        double temp, const string& m, double co2)
+            : ElectricalDevice(id, rID, acPriority, name, watts, isOn),
               Temperature(checkTemperature(temp)), co2Index(co2),
               mode(checkMode(m)), sleepTime(0.0) {
             if (co2 < 0.0)
                 throw invalid_argument("AC: CO2 index cannot be negative");
+        }
+
+        // Overload for loading from devices.txt, which has no mode or CO2 column.
+        // 0.45 kg/kWh is the factor implied by the sample results file.
+        AirConditioner (int id, int rID, const string& name, double watts, bool isOn,
+                        double temp)
+            : AirConditioner(id, rID, name, watts, isOn, temp, "cool", 0.45) {
         }
 
         void setTemperature (double t) {
@@ -210,7 +238,7 @@ class AirConditioner : public ElectricalDevice {
         }
 
         string getSettingName () const override {
-            return "temperatureCelsius";
+            return "targetTemperatureC";         // must match devices.txt exactly
         }
 
         double getSettingValue () const override {
@@ -225,11 +253,13 @@ class AirConditioner : public ElectricalDevice {
 class Light : public ElectricalDevice {
     private:
         double brightness;
-        int lightPriority = 1;
-        int brightnessCap = 50;
+
+        static const int lightPriority = 1;
+        static const int brightnessCap = 50;
 
     public:
-        Light (int id, int rID, string name, double watts, bool isOn, double bright) : ElectricalDevice(id, rID, lightPriority, name, watts, isOn), brightness(bright) {
+        Light (int id, int rID, const string& name, double watts, bool isOn, double bright)
+            : ElectricalDevice(id, rID, lightPriority, name, watts, isOn), brightness(bright) {
             if (bright < 0.0 || bright > 100.0)
                 throw invalid_argument("Light: brightness must be between 0 and 100");
         }
@@ -242,18 +272,18 @@ class Light : public ElectricalDevice {
         }
 
         // Pure virtuals
-        double powerCalc () const {
+        double powerCalc () const override {
             if (!getStatus())
                 return 0.0;
             return getRating() * (brightness / 100.0);
         }
 
-        void updateDeviceBehaviour () {
+        void updateDeviceBehaviour () override {
             if (getStatus() && brightness > brightnessCap)
                 setSetting(brightnessCap);
         }
 
-        void display () const {
+        void display () const override {
             cout<<"----------- LIGHT -----------"<<endl;
             cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
             cout<<"Name: "<<getdeviceName()<<endl;
@@ -263,17 +293,18 @@ class Light : public ElectricalDevice {
             cout<<"Current draw: "<<powerCalc()<<" W"<<endl;
             cout<<"-----------------------------"<<endl;
         }
-        string getType () const {
+
+        string getType () const override {
             return "LIGHT";
         }
-        string getSettingName () const {
+        string getSettingName () const override {
             return "brightnessPercent";
         }
-        double getSettingValue () const {
+        double getSettingValue () const override {
             return brightness;
         }
 
-        void setSetting (double value) {
+        void setSetting (double value) override {
             if (value < 0.0 || value > 100.0)
                 throw invalid_argument("Light: brightness must be between 0 and 100");
             brightness = value;
@@ -284,39 +315,44 @@ class Fan : public ElectricalDevice {
     private:
         int speed;
 
-        int fanPriority = 1;
-        int minSpeed = 1;
-        int maxSpeed = 3;
-        int speedCap = 1;
+        static const int fanPriority = 1;
+        static const int minSpeed = 1;
+        static const int maxSpeed = 3;
+        static const int speedCap = 1;
 
-        int checkSpeed (double value) {
-            if (value < minSpeed || value > maxSpeed)
+        static int checkSpeed (double value) {
+            if (value < minSpeed || value > maxSpeed ||
+                value != static_cast<int>(value))
                 throw invalid_argument("Fan: speed level must be a whole number from 1 to 3");
-            return value;
+            return static_cast<int>(value);
         }
 
     public:
-        Fan (int id, int rID, string name, double watts, bool isOn, double level) : ElectricalDevice(id, rID, fanPriority, name, watts, isOn),
+        Fan (int id, int rID, const string& name, double watts, bool isOn, double level)
+            : ElectricalDevice(id, rID, fanPriority, name, watts, isOn),
               speed(checkSpeed(level)) {
-            }
+        }
+
         void controlSpeed (int s) {
             setSetting(s);
         }
         int getSpeed () const {
             return speed;
         }
-        double powerCalc () const {
+
+        // Pure virtuals
+        double powerCalc () const override {
             if (!getStatus())
                 return 0.0;
             return (getRating() * speed) / maxSpeed;
         }
 
-        void updateDeviceBehaviour () {
+        void updateDeviceBehaviour () override {
             if (getStatus() && speed > speedCap)
                 setSetting(speedCap);
         }
 
-        void display () const {
+        void display () const override {
             cout<<"------------ FAN ------------"<<endl;
             cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
             cout<<"Name: "<<getdeviceName()<<endl;
@@ -327,17 +363,17 @@ class Fan : public ElectricalDevice {
             cout<<"-----------------------------"<<endl;
         }
 
-        string getType () const {
+        string getType () const override {
             return "FAN";
         }
-        string getSettingName () const {
+        string getSettingName () const override {
             return "speedLevel";
         }
-        double getSettingValue () const {
+        double getSettingValue () const override {
             return speed;
         }
 
-        void setSetting (double value) {
+        void setSetting (double value) override {
             speed = checkSpeed(value);
         }
 };
@@ -346,69 +382,100 @@ class Heater : public ElectricalDevice {
     private:
         double temperature;
         double timer;
-         int heaterPriority = 2;
-         int minTemp = 15;
-         int maxTemp = 35;
-         int tempCap = 30;
 
-        double checkTemperature(double t)  {
+        static const int heaterPriority = 2;
+        static const int minTemp = 15;
+        static const int maxTemp = 35;
+        static const int tempCap = 30;           // optimizer never leaves heater above this
+
+        static double checkTemperature (double t) {
             if (t < minTemp || t > maxTemp)
                 throw invalid_argument("Heater: temperature must be between 15 and 35");
             return t;
         }
-    public:
-        Heater(int id, int rID, string name, double watts, bool isOn, double temp): ElectricalDevice(id, rID, heaterPriority, name, watts, isOn),
-              temperature(checkTemperature(temp)), timer(0.0) {}
 
-        void setTemperature(double t)
-         {
+    public:
+        Heater (int id, int rID, const string& name, double watts, bool isOn, double temp)
+            : ElectricalDevice(id, rID, heaterPriority, name, watts, isOn),
+              temperature(checkTemperature(temp)), timer(0.0) {
+        }
+
+        void setTemperature (double t) {
             setSetting(t);
         }
-        void setTime(double hours) {
-            if (hours < 0) throw invalid_argument("Heater: timer cannot be negative");
+        void setTime (double hours) {
+            if (hours < 0)
+                throw invalid_argument("Heater: timer cannot be negative");
             timer = hours;
         }
 
-        double powerCalc()  {
+        // Pure virtuals
+        double powerCalc () const override {
             if (!getStatus())
-             return 0.0;
+                return 0.0;
             return getRating() * (temperature / maxTemp);
         }
-        void updateDeviceBehaviour() override {
+
+        void updateDeviceBehaviour () override {
             if (getStatus() && temperature > tempCap)
-            setSetting(tempCap);
+                setSetting(tempCap);
         }
-        void display() {
-             cout<<"------------ HEATER ------------"<<endl;
+
+        void display () const override {
+            cout<<"----------- HEATER -----------"<<endl;
             cout<<"ID: "<<getdeviceID()<<"   Room: "<<getroomID()<<endl;
             cout<<"Name: "<<getdeviceName()<<endl;
             cout<<"Status: "<<(getStatus() ? "ON" : "OFF")<<endl;
             cout<<"Rating: "<<getRating()<<" W"<<endl;
-            cout<<"Temperature: "<<temperature<<"C"<<endl;
+            cout<<"Temperature: "<<temperature<<" C"<<endl;
             cout<<"Current draw: "<<powerCalc()<<" W"<<endl;
-            cout<<"-----------------------------"<<endl; }
-        string getType() { return "HEATER"; }
-        string getSettingName() { return "temperatureCelsius"; }
-        double getSettingValue() { return temperature; }
-        void setSetting(double value) override {
-             temperature = checkTemperature(value);
-            }
+            cout<<"------------------------------"<<endl;
+        }
+
+        string getType () const override {
+            return "HEATER";
+        }
+        // No sample record for heaters; same name as the AC for consistency.
+        string getSettingName () const override {
+            return "targetTemperatureC";
+        }
+        double getSettingValue () const override {
+            return temperature;
+        }
+
+        void setSetting (double value) override {
+            temperature = checkTemperature(value);
+        }
 };
+
+// ---------------------------------------------------------------------------
+// Room and Building
+// Paste these below the device classes in classes.h (replace your old Room and
+// Building). They rely on the Power and tempRange structs and on <stdexcept>.
+//
+// OWNERSHIP RULES
+//   - A Room owns its devices and deletes them in its destructor.
+//   - A Building owns its rooms and deletes them in its destructor.
+//   - addDevice / addRoom TAKE OWNERSHIP only if they succeed. If they throw,
+//     the caller still owns the pointer and must delete it.
+//   - Both classes are non-copyable (a copy would share the arrays and delete
+//     them twice).
+// ---------------------------------------------------------------------------
 
 class Room {
     private:
         int roomID, numDevices, capacity;
         string roomName;
-        ElectricalDevice **device;
+        ElectricalDevice **device;            // dynamic array of base POINTERS
         double currentTemperature;
-        tempRange range;
+        tempRange range;                      // comfort range
         Power roomPower;
 
-        static const int minTemp = -50;
-        static const int maxTemp = 60;
+        static const int MIN_TEMP = -50;      // sanity limits for temperatures
+        static const int MAX_TEMP = 60;
 
         static void checkTemperature (double temp) {
-            if (temp < minTemp || temp > maxTemp)
+            if (temp < MIN_TEMP || temp > MAX_TEMP)
                 throw out_of_range("Room: temperature must be between -50 and 60 C");
         }
         static void checkRange (double lower, double upper) {
@@ -419,6 +486,8 @@ class Room {
         }
 
     public:
+        // All validation happens BEFORE the array is allocated, so a failed
+        // constructor can never leak memory (its destructor would not run).
         Room (int id, const string& name, double currentTemp,
               double minComfort, double maxComfort, int maxDevices)
             : roomID(id), numDevices(0), capacity(maxDevices), roomName(name),
@@ -441,7 +510,7 @@ class Room {
             roomPower.consumtion = 0.0;
             roomPower.rating = 0.0;
 
-            device = new ElectricalDevice*[capacity];
+            device = new ElectricalDevice*[capacity];     // level 1: the array
             for (int i = 0; i < capacity; i++)
                 device[i] = nullptr;
         }
@@ -449,6 +518,9 @@ class Room {
         Room (const Room&) = delete;
         Room& operator=(const Room&) = delete;
 
+        // ---- Device management ----
+
+        // Takes ownership ONLY if it returns normally.
         void addDevice (ElectricalDevice *d) {
             if (d == nullptr)
                 throw invalid_argument("Room: null device");
@@ -461,6 +533,7 @@ class Room {
             device[numDevices++] = d;
         }
 
+        // Deletes the device and closes the gap in the array.
         void removeDevice (int id) {
             for (int i = 0; i < numDevices; i++) {
                 if (device[i]->getdeviceID() == id) {
@@ -474,6 +547,7 @@ class Room {
             throw invalid_argument("Room: no device with that ID");
         }
 
+        // nullptr if not found
         ElectricalDevice* findDevice (int id) const {
             for (int i = 0; i < numDevices; i++)
                 if (device[i]->getdeviceID() == id)
@@ -481,12 +555,14 @@ class Room {
             return nullptr;
         }
 
+        // For walking through the devices (DataLogger, GUI)
         ElectricalDevice* getDevice (int index) const {
             if (index < 0 || index >= numDevices)
                 throw out_of_range("Room: device index out of range");
             return device[index];
         }
 
+        // ---- Getters ----
         int getRoomID () const { return roomID; }
         string getRoomName () const { return roomName; }
         int getNumDevices () const { return numDevices; }
@@ -494,6 +570,7 @@ class Room {
         double getCurrentTemperature () const { return currentTemperature; }
         tempRange getRange () const { return range; }
 
+        // ---- Temperature ----
         void setRangeTemp (double lower, double upper) {
             checkRange(lower, upper);
             range.lower = lower;
@@ -508,6 +585,9 @@ class Room {
                    currentTemperature <= range.upper;
         }
 
+        // ---- Power / energy / cost ----
+
+        // Current draw of all devices in watts.
         double calculateRoomPower () {
             double total = 0.0;
             for (int i = 0; i < numDevices; i++)
@@ -515,7 +595,7 @@ class Room {
             roomPower.power = total;
             return total;
         }
-
+        // Energy in kWh over the given number of hours.
         double calculateRoomEnergy (double hours) {
             if (hours < 0)
                 throw invalid_argument("Room: hours cannot be negative");
@@ -525,10 +605,12 @@ class Room {
             roomPower.consumtion = total;
             return total;
         }
+        // Cost in PKR over the given number of hours.
         double calculateRoomCost (double hours) {
             return ElectricalDevice::getTarrif() * calculateRoomEnergy(hours);
         }
 
+        // ---- Optimization: each device applies its own rule (polymorphism) ----
         void optimize () {
             for (int i = 0; i < numDevices; i++)
                 device[i]->updateDeviceBehaviour();
@@ -546,6 +628,7 @@ class Room {
             cout<<"=======================================\n";
         }
 
+        // Two-level destruction: every device first, then the array itself.
         ~Room () {
             for (int i = 0; i < numDevices; i++)
                 delete device[i];
@@ -557,10 +640,12 @@ class Building {
     private:
         int buildingID, numRooms, comfortRooms, capacity;
         string buildingName;
-        Room **room;
+        Room **room;                          // dynamic array of Room POINTERS
         Power buildingPower;
 
     public:
+        // The electricity rate is shared by every device, so the building sets
+        // the static tariff once, here.
         Building (int id, const string& name, double ratePerKWh, int maxRooms)
             : buildingID(id), numRooms(0), comfortRooms(0), capacity(maxRooms),
               buildingName(name), room(nullptr) {
@@ -589,6 +674,9 @@ class Building {
         Building (const Building&) = delete;
         Building& operator=(const Building&) = delete;
 
+        // ---- Room management ----
+
+        // Takes ownership ONLY if it returns normally.
         void addRoom (Room *r) {
             if (r == nullptr)
                 throw invalid_argument("Building: null room");
@@ -599,6 +687,7 @@ class Building {
             room[numRooms++] = r;
         }
 
+        // Deletes the room (and all its devices) and closes the gap.
         void removeRoom (int id) {
             for (int i = 0; i < numRooms; i++) {
                 if (room[i]->getRoomID() == id) {
@@ -612,12 +701,15 @@ class Building {
             throw invalid_argument("Building: no room with that ID");
         }
 
+        // nullptr if not found
         Room* findRoom (int id) const {
             for (int i = 0; i < numRooms; i++)
                 if (room[i]->getRoomID() == id)
                     return room[i];
             return nullptr;
         }
+
+        // Searches every room. Useful for checking duplicate device IDs.
         ElectricalDevice* findDevice (int id) const {
             for (int i = 0; i < numRooms; i++) {
                 ElectricalDevice *d = room[i]->findDevice(id);
@@ -633,6 +725,7 @@ class Building {
             return room[index];
         }
 
+        // ---- Getters ----
         int getBuildingID () const { return buildingID; }
         string getBuildingName () const { return buildingName; }
         int getNumRooms () const { return numRooms; }
@@ -640,6 +733,9 @@ class Building {
         double getRate () const { return ElectricalDevice::getTarrif(); }
         int getComfortRooms () const { return comfortRooms; }
 
+        // ---- Totals ----
+
+        // Current draw of the whole building in watts.
         double calculateTotalPowerConsumtion () {
             double total = 0.0;
             for (int i = 0; i < numRooms; i++)
@@ -647,6 +743,7 @@ class Building {
             buildingPower.power = total;
             return total;
         }
+        // Energy in kWh over the given number of hours.
         double calculateTotalEnergy (double hours) {
             double total = 0.0;
             for (int i = 0; i < numRooms; i++)
@@ -654,10 +751,12 @@ class Building {
             buildingPower.consumtion = total;
             return total;
         }
+        // Cost in PKR over the given number of hours.
         double calculateTotalCost (double hours) {
             return ElectricalDevice::getTarrif() * calculateTotalEnergy(hours);
         }
 
+        // Number of rooms whose temperature is inside their comfort range.
         int countComfortableRooms () {
             int count = 0;
             for (int i = 0; i < numRooms; i++)
@@ -667,6 +766,7 @@ class Building {
             return count;
         }
 
+        // ---- Optimization: building -> rooms -> devices ----
         void optimize () {
             for (int i = 0; i < numRooms; i++)
                 room[i]->optimize();
@@ -687,11 +787,24 @@ class Building {
         }
 };
 
+// ---------------------------------------------------------------------------
+// DataLogger: reads and writes building.txt, devices.txt, simulation_results.txt
+// Needs only the headers classes.h already has, plus <iomanip>.
+//
+// Rules:
+//  - A bad line is skipped and reported; loading carries on.
+//  - A file that cannot be opened, or has no valid BUILDING line, throws.
+//  - loadBuilding() and inputBuilding() return a Building: the CALLER deletes it.
+//  - Comment lines must start with # in the first column.
+// ---------------------------------------------------------------------------
 class DataLogger {
     private:
         string buildingFile, devicesFile, resultsFile;
         int loaded, skipped;
 
+        // ---- reading helpers ----
+
+        // Reads one line and removes a trailing '\r' (Windows line endings).
         static bool readLine (ifstream& in, string& line) {
             if (!getline(in, line))
                 return false;
@@ -704,6 +817,7 @@ class DataLogger {
             return line.empty() || line[0] == '#';
         }
 
+        // Splits on commas. Returns the field count, or -1 if there are too many.
         static int split (const string& line, string f[], int maxFields) {
             int n = 0;
             string current = "";
@@ -720,6 +834,9 @@ class DataLogger {
             return n;
         }
 
+    public:
+        // Text to number. Accepts only an optional sign, digits and one '.'.
+        // Public so main can reuse them for menu input.
         static double toNumber (const string& s) {
             string::size_type i = 0;
             bool negative = false;
@@ -754,17 +871,22 @@ class DataLogger {
             return static_cast<int>(v);
         }
 
+    private:
         static bool toBool (const string& s) {
             if (s == "0") return false;
             if (s == "1") return true;
             throw invalid_argument("must be 0 or 1, got '" + s + "'");
         }
 
+        // Names are saved in comma-separated files, so no spaces or commas.
         static void checkName (const string& name) {
             if (name.empty() || name.find(' ') != string::npos || name.find(',') != string::npos)
                 throw invalid_argument("name cannot be empty or contain spaces or commas");
         }
 
+        // ---- devices ----
+
+        // The setting name devices.txt must use for each type.
         static string settingNameFor (const string& type) {
             if (type == "AC" || type == "HEATER") return "targetTemperatureC";
             if (type == "LIGHT") return "brightnessPercent";
@@ -772,6 +894,7 @@ class DataLogger {
             throw invalid_argument("unknown device type '" + type + "'");
         }
 
+        // The ONLY place a type name becomes a class. Caller owns the result.
         static ElectricalDevice* makeDevice (const string& type, int id, int roomId,
                                              const string& name, double watts,
                                              bool isOn, double value) {
@@ -787,6 +910,7 @@ class DataLogger {
             skipped++;
         }
 
+        // ---- keyboard input ----
         static string ask (const string& label) {
             cout << label << ": ";
             string s;
@@ -807,6 +931,9 @@ class DataLogger {
             cout << what << ": " << loaded << " loaded, " << skipped << " skipped" << endl;
         }
 
+        // ------------------------------------------------------------------
+        // Loading
+        // ------------------------------------------------------------------
         Building* loadBuilding () {
             ifstream in(buildingFile.c_str());
             if (!in)
@@ -841,7 +968,7 @@ class DataLogger {
                         try {
                             building->addRoom(room);
                         } catch (...) {
-                            delete room;
+                            delete room;                 // the building did not take it
                             throw;
                         }
                     }
@@ -892,7 +1019,7 @@ class DataLogger {
                     try {
                         room->addDevice(device);
                     } catch (...) {
-                        delete device;
+                        delete device;                   // the room did not take it
                         throw;
                     }
                     loaded++;
@@ -902,6 +1029,8 @@ class DataLogger {
             }
         }
 
+        // Compares what was loaded with the counts the files declared.
+        // Returns the number of mismatches.
         int verifyConsistency (const Building& building) {
             int problems = 0;
             if (building.getNumRooms() != building.getCapacity()) {
@@ -922,6 +1051,9 @@ class DataLogger {
             return problems;
         }
 
+        // ------------------------------------------------------------------
+        // Saving (rewrites the whole file from the objects)
+        // ------------------------------------------------------------------
         void saveBuilding (const Building& b) {
             ofstream out(buildingFile.c_str());
             if (!out)
@@ -963,6 +1095,9 @@ class DataLogger {
                 throw runtime_error("Write failed: " + devicesFile);
         }
 
+        // ------------------------------------------------------------------
+        // Results file
+        // ------------------------------------------------------------------
         void startResultsFile () {
             ofstream out(resultsFile.c_str());
             if (!out)
@@ -973,6 +1108,7 @@ class DataLogger {
                 throw runtime_error("Write failed: " + resultsFile);
         }
 
+        // Appends one row for every device that is ON.
         void logResults (Building& b, const string& scenario, const string& timestamp, double hours) {
             if (scenario != "BASELINE" && scenario != "OPTIMIZED")
                 throw invalid_argument("scenario must be BASELINE or OPTIMIZED");
@@ -984,7 +1120,7 @@ class DataLogger {
                 throw runtime_error("Cannot write " + resultsFile);
 
             double tariff = ElectricalDevice::getTarrif();
-            double co2PerKWh = 0.45;
+            double co2PerKWh = 0.45;                     // kg of CO2 per kWh
             out << fixed;
             for (int i = 0; i < b.getNumRooms(); i++) {
                 Room* room = b.getRoom(i);
@@ -1005,6 +1141,10 @@ class DataLogger {
                 throw runtime_error("Write failed: " + resultsFile);
         }
 
+        // ------------------------------------------------------------------
+        // Entering data from the keyboard. A bad answer shows the reason and
+        // asks for the whole record again.
+        // ------------------------------------------------------------------
         Building* inputBuilding () {
             while (true) {
                 try {
@@ -1051,7 +1191,7 @@ class DataLogger {
                     if (room == nullptr)
                         throw invalid_argument("room does not exist");
                     string type = ask("Device type (AC, LIGHT, FAN, HEATER)");
-                    string settingName = settingNameFor(type);
+                    string settingName = settingNameFor(type);    // rejects unknown types
                     int id = toInt(ask("Device ID"));
                     if (b.findDevice(id) != nullptr)
                         throw invalid_argument("duplicate device ID");
@@ -1076,9 +1216,3 @@ class DataLogger {
             }
         }
 };
-
-/*
- class GUI {
-
-};
-*/
