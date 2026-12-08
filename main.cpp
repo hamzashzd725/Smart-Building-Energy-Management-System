@@ -1,17 +1,11 @@
 #include "classes.h"
 
-// Static members are defined exactly once, in one .cpp file.
 double ElectricalDevice::tarrif = 0.0;
 int ElectricalDevice::deviceCount = 0;
 
-// Fixed simulation times for the results file (one hour each).
 const char* BASELINE_TIME  = "2026-12-07T09:00";
 const char* OPTIMIZED_TIME = "2026-12-07T10:00";
 
-// ---------------------------------------------------------------------------
-// Input helpers. Everything is read as a whole line, so a stray letter can
-// never break cin. Junk throws invalid_argument.
-// ---------------------------------------------------------------------------
 string askLine (const string& prompt) {
     cout << prompt;
     string s;
@@ -33,7 +27,6 @@ bool askYes (const string& prompt) {
     return s == "y" || s == "Y";
 }
 
-// Every action except load / enter needs a building.
 Building& need (Building* building) {
     if (building == nullptr)
         throw runtime_error("No building yet. Use option 1 or 2 first.");
@@ -57,11 +50,6 @@ void showMenu () {
     cout << "=====================================================\n";
 }
 
-// ---------------------------------------------------------------------------
-// Menu actions
-// ---------------------------------------------------------------------------
-
-// Loads into a NEW building first, so a failed load never destroys the old one.
 void loadFromFiles (DataLogger& logger, Building*& building, bool& optimized) {
     Building* fresh = logger.loadBuilding();
     logger.printSummary("building.txt");
@@ -167,7 +155,6 @@ void setRoomTemperature (Building& b) {
          << (room->isComfortable() ? "inside" : "OUTSIDE") << " its comfort range." << endl;
 }
 
-// Baseline -> optimize -> optimized, with both written to the results file.
 void runOptimization (DataLogger& logger, Building& b, bool& optimized) {
     if (optimized) {
         cout << "Already optimized. Use option 1 to reload the original data first." << endl;
@@ -224,8 +211,7 @@ void saveAll (DataLogger& logger, Building& b, bool optimized) {
 int main () {
     DataLogger logger;
     Building* building = nullptr;
-    bool optimized = false;                  // true once optimize() has been run
-
+    bool optimized = false;
     try {
         while (true) {
             showMenu();
@@ -242,25 +228,48 @@ int main () {
 
             try {
                 switch (choice) {
-                    case 1:  loadFromFiles(logger, building, optimized); break;
-                    case 2:  enterByHand(logger, building, optimized);   break;
-                    case 3:  showBuilding(need(building));               break;
-                    case 4:  addRoom(logger, need(building));            break;
-                    case 5:  addDevice(logger, need(building));          break;
-                    case 6:  removeDevice(need(building));               break;
-                    case 7:  removeRoom(need(building));                 break;
-                    case 8:  switchDevice(need(building));               break;
-                    case 9:  setRoomTemperature(need(building));         break;
-                    case 10: runOptimization(logger, need(building), optimized); break;
-                    case 11: saveAll(logger, need(building), optimized); break;
-                    default: cout << "Please choose a number from the menu." << endl;
+                    case 1:
+                        loadFromFiles(logger, building, optimized);
+                        break;
+                    case 2:
+                        enterByHand(logger, building, optimized);
+                        break;
+                    case 3:
+                        showBuilding(need(building));
+                        break;
+                    case 4:
+                        addRoom(logger, need(building));
+                        break;
+                    case 5:
+                        addDevice(logger, need(building));
+                        break;
+                    case 6:
+                        removeDevice(need(building));
+                        break;
+                    case 7:
+                        removeRoom(need(building));
+                        break;
+                    case 8:
+                        switchDevice(need(building));
+                        break;
+                    case 9:
+                        setRoomTemperature(need(building));
+                        break;
+                    case 10:
+                        runOptimization(logger, need(building), optimized);
+                        break;
+                    case 11:
+                        saveAll(logger, need(building), optimized);
+                        break;
+                    default:
+                        cout << "Please choose a number from the menu." << endl;
                 }
             } catch (const exception& e) {
                 cout << "Error: " << e.what() << endl;
             }
         }
     } catch (const exception& e) {
-        cerr << "Stopped: " << e.what() << endl;      // for example, input ended
+        cerr << "Stopped: " << e.what() << endl;
     }
 
     delete building;
