@@ -1,4 +1,4 @@
-#include "classes.h"
+#include "DataLogger.h"
 
 double ElectricalDevice::tarrif = 0.0;
 int ElectricalDevice::deviceCount = 0;
@@ -34,19 +34,19 @@ Building& need (Building* building) {
 }
 
 void showMenu () {
-    cout << "\n========== SMART BUILDING ENERGY OPTIMIZER ==========\n";
-    cout << "  1. Load building from files\n";
-    cout << "  2. Enter a new building by hand\n";
-    cout << "  3. Show building\n";
-    cout << "  4. Add a room\n";
-    cout << "  5. Add a device\n";
-    cout << "  6. Remove a device\n";
-    cout << "  7. Remove a room\n";
-    cout << "  8. Switch a device on/off\n";
-    cout << "  9. Set a room's temperature\n";
-    cout << " 10. Run optimization and compare\n";
-    cout << " 11. Save to files\n";
-    cout << "  0. Exit\n";
+    cout << endl<<"========== SMART BUILDING ENERGY OPTIMIZER =========="<<endl;
+    cout << "  1. Load building from files"<<endl;
+    cout << "  2. Enter a new building by hand"<<endl;
+    cout << "  3. Show building"<<endl;
+    cout << "  4. Add a room"<<endl;
+    cout << "  5. Add a device"<<endl;
+    cout << "  6. Remove a device"<<endl;
+    cout << "  7. Remove a room"<<endl;
+    cout << "  8. Switch a device on/off"<<endl;
+    cout << "  9. Set a room's temperature"<<endl;
+    cout << " 10. Run optimization and compare"<<endl;
+    cout << " 11. Save to files"<<endl;
+    cout << "  0. Exit"<<endl;
     cout << "=====================================================\n";
 }
 
@@ -176,21 +176,24 @@ void runOptimization (DataLogger& logger, Building& b, bool& optimized) {
     logger.logResults(b, "OPTIMIZED", OPTIMIZED_TIME, 1.0);
 
     cout << fixed << setprecision(3);
-    cout << "\n=========== BASELINE vs OPTIMIZED (1 hour) ===========\n";
+    cout << endl << "=========== BASELINE vs OPTIMIZED (1 hour) ==========="<<endl;
     cout << left << setw(16) << "" << right << setw(11) << "Baseline"
-         << setw(11) << "Optimized" << setw(11) << "Saved" << "\n";
+         << setw(11) << "Optimized" << setw(11) << "Saved" << endl;
+
     cout << left << setw(16) << "Energy (kWh)" << right << setw(11) << energyBefore
-         << setw(11) << energyAfter << setw(11) << energyBefore - energyAfter << "\n";
+         << setw(11) << energyAfter << setw(11) << energyBefore - energyAfter << endl;
+
     cout << left << setw(16) << "Cost (PKR)" << right << setw(11) << costBefore
-         << setw(11) << costAfter << setw(11) << costBefore - costAfter << "\n";
+         << setw(11) << costAfter << setw(11) << costBefore - costAfter << endl;
+
     cout << "Rooms in comfort range: " << comfortBefore << " -> " << comfortAfter
-         << " (of " << b.getNumRooms() << ")\n";
+         << " (of " << b.getNumRooms() << ")"<<endl;
     if (energyBefore > 0)
         cout << setprecision(1) << "Energy saved: "
-             << (energyBefore - energyAfter) / energyBefore * 100.0 << " %\n";
+             << (energyBefore - energyAfter) / energyBefore * 100.0 << " %"<<endl;
     else
-        cout << "Nothing was running, so there was nothing to save.\n";
-    cout << "======================================================\n";
+        cout << "Nothing was running, so there was nothing to save."<<endl;
+    cout << "======================================================"<<endl;
     cout.unsetf(ios::floatfield);
     cout << setprecision(6);
     cout << "Rows written to simulation_results.txt" << endl;
